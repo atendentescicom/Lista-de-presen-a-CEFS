@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lista de Presença por Turma</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 750px;
+            margin: auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+
+        .header-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .add-form {
+            display: flex;
+            margin-bottom: 20px;
+        }
+
+        .add-form input {
+            flex-grow: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px 0 0 4px;
+            font-size: 16px;
+        }
+
+        .add-form button {
+            padding: 10px 15px;
+            border: none;
+            background: #28a745;
+            color: white;
+            cursor: pointer;
+            border-radius: 0 4px 4px 0;
+            font-size: 16px;
+        }
+
+        .add-form button:hover {
+            background: #218838;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+
+        th {
+            background-color: #007bff;
+            color: white;
+        }
+
+        tr:nth-child(even) {
+            background-color: #f2f2f2;
+        }
+
+        .presence-btn {
+            padding: 8px 12px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .btn-pending {
+            background-color: #ffc107;
+            color: #333;
+        }
+
+        .btn-present {
+            background-color: #28a745;
+            color: white;
+        }
+
+        .delete-btn {
+            background-color: #dc3545;
+            color: white;
+            border: none;
+            padding: 6px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .delete-btn:hover {
+            background-color: #c82333;
+        }
+
+        select {
+            padding: 10px;
+            font-size: 16px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+
+        .print-btn {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .summary-panel {
+            display: flex;
+            justify-content: space-around;
+            background-color: #e9ecef;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+
+        .summary-item {
+            text-align: center;
+        }
+
+        .summary-present { color: #28a745; }
+        .summary-absent { color: #dc3545; }
+        .summary-total { color: #007bff; }
+        
+        /* Estilos específicos para impressão */
+        @media print {
+            body { background-color: #fff; }
+            .header-controls, .add-form, .delete-btn, .print-btn {
+                display: none !important;
+            }
+            .container { box-shadow: none; margin: 0; padding: 0; max-width: 100%; }
+            table { border: 1px solid #000; }
+            th, td { border: 1px solid #000; }
+            .presence-btn { background: none; color: #000; cursor: default; font-weight: normal; padding: 0; }
+            .btn-present::before { content: "PRESENTE"; }
+            .btn-pending::before { content: "FALTOU"; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="header-controls">
+            <select id="classSelector" onchange="switchClassList()">
+                <option value="Turma A">Lista de Presença Turma A</option>
+                <option value="Turma B">Lista de Presença Turma B</option>
+                <option value="Turma C">Lista de Presença Turma C</option>
+                <option value="Turma D">Lista de Presença Turma D</option>
+            </select>
+            <button class="print-btn" onclick="window.print()">Imprimir em PDF</button>
+        </div>
+
+        <div class="summary-panel">
+            <div class="summary-item summary-present">
+                Presentes: <span id="countPresent">0</span>
+            </div>
+            <div class="summary-item summary-absent">
+                Ausentes: <span id="countAbsent">0</span>
+            </div>
+            <div class="summary-item summary-total">
+                Total: <span id="countTotal">0</span>
+            </div>
+        </div>
+        
+
+        <div class="add-form">
+            <input type="text" id="newNameInput" placeholder="Digite o nome para adicionar à lista">
+            <button onclick="addNameToList()">Adicionar</button>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Nome</th>
+                    <th>Status</th>
+                    <th>Ação</th>
+                </tr>
+            </thead>
+            <tbody id="presenceListBody">
+                <!-- Nomes serão adicionados aqui via JavaScript -->
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        let currentClass = 'Turma A';
+        let classData = JSON.parse(localStorage.getItem('attendanceData')) || {
+            'Turma A': [],
+            'Turma B': [],
+            'Turma C': [],
+            'Turma D': []
+        };
+
+        function saveToLocalStorage() {
+            localStorage.setItem('attendanceData', JSON.stringify(classData));
+        }
+
+        function updateSummary() {
+            const list = classData[currentClass];
+            const presentCount = list.filter(p => p.present).length;
+            const absentCount = list.length - presentCount;
+            const totalCount = list.length;
+
+            document.getElementById('countPresent').textContent = presentCount;
+            document.getElementById('countAbsent').textContent = absentCount;
+            document.getElementById('countTotal').textContent = totalCount;
+        }
+
+        function renderList() {
+            const tableBody = document.getElementById('presenceListBody');
+            tableBody.innerHTML = ''; // Limpa a lista atual
+
+            const list = classData[currentClass];
+
+            list.forEach((person, index) => {
+                const newRow = document.createElement('tr');
+                newRow.innerHTML = `
+                    <td>${person.name}</td>
+                    <td>
+                        <button class="presence-btn ${person.present ? 'btn-present' : 'btn-pending'}" 
+                                onclick="togglePresence(${index})">
+                            ${person.present ? 'PRESENTE' : 'MARCAR PRESENÇA'}
+                        </button>
+                    </td>
+                    <td>
+                        <button class="delete-btn" onclick="deletePerson(${index})">Excluir</button>
+                    </td>
+                `;
+                tableBody.appendChild(newRow);
+            });
+            
+            updateSummary(); // Atualiza o painel de resumo após renderizar a lista
+        }
+
+        function togglePresence(index) {
+            classData[currentClass][index].present = !classData[currentClass][index].present;
+            saveToLocalStorage();
+            renderList(); // Renderiza novamente para atualizar o botão e o resumo
+        }
+
+        function deletePerson(index) {
+            if (confirm('Tem certeza que deseja excluir esta pessoa da lista?')) {
+                classData[currentClass].splice(index, 1);
+                saveToLocalStorage();
+                renderList();
+            }
+        }
+
+        function addNameToList() {
+            const nameInput = document.getElementById('newNameInput');
+            const name = nameInput.value.trim();
+
+            if (name === '') {
+                alert('Por favor, insira um nome.');
+                return;
+            }
+
+            classData[currentClass].push({ name: name, present: false });
+            saveToLocalStorage();
+            renderList();
+
+            nameInput.value = '';
+            nameInput.focus();
+        }
+
+        function switchClassList() {
+            currentClass = document.getElementById('classSelector').value;
+            renderList();
+        }
+
+        // Carrega a lista inicial ao carregar a página
+        document.addEventListener('DOMContentLoaded', (event) => {
+            // Se a lista estiver vazia (primeiro acesso), adicione alguns exemplos
+            if (classData['Turma A'].length === 0) {
+                classData['Turma A'].push({ name: 'Aluno A1', present: false });
+                classData['Turma A'].push({ name: 'Aluno A2', present: true });
+                saveToLocalStorage();
+            }
+            renderList();
+        });
+    </script>
+
+</body>
+</html>
